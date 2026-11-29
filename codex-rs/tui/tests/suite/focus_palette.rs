@@ -26,6 +26,8 @@ const FOCUS_PROBE_INPUT: &str = "focus-palette-24527";
 mod external_editor;
 #[path = "gov_cloud_guidance_tests.rs"]
 mod gov_cloud_guidance;
+#[path = "job_control_tests.rs"]
+mod job_control;
 #[path = "tui_mode_picker_tests.rs"]
 mod tui_mode_picker;
 
@@ -285,6 +287,11 @@ fn default_owned_screen_entry_paints_before_sync_ends_and_exit_clears_inline_dra
             terminal.screen_contents()
         );
     }
+    terminal.read_output(Duration::ZERO)?;
+    ensure!(
+        !contains_bytes(&terminal.output, b"\x1b[0 q"),
+        "default session reset the host cursor shape"
+    );
     terminal.write_input(b"shell\n")?;
     let mut shell_input = [0; 6];
     terminal.slave.read_exact(&mut shell_input)?;
@@ -321,6 +328,10 @@ fn fullscreen_transcript_can_opt_out_to_terminal_scrollback() -> Result<()> {
             .any(|bytes| bytes == b"\x1b[?1049h"),
         "fullscreen opt-out entered the alternate screen"
     );
+    ensure!(
+        !contains_bytes(&terminal.output, b"\x1b[0 q"),
+        "scrollback composer reset the host cursor shape"
+    );
     Ok(())
 }
 
@@ -329,7 +340,7 @@ pub(super) struct PtyCodex {
     slave: File,
     child: Child,
     parser: vt100::Parser,
-    output: Vec<u8>,
+    pub(super) output: Vec<u8>,
     cursor_answered: bool,
     palette_answered: bool,
     keyboard_answered: bool,
@@ -413,6 +424,7 @@ impl PtyCodex {
             .env_remove("TMUX")
             .env_remove("TMUX_PANE")
             .env_remove("STY")
+            .env_remove("VTE_VERSION")
             .env("TERM_PROGRAM", "kitty")
             .env_remove("TERM_PROGRAM_VERSION")
             // Exercise the fixture's login state even on hosts configured with workload identity.
